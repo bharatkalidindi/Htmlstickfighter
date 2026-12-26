@@ -118,6 +118,25 @@ During a 3D kill-cam or lion cam, **tap anywhere to skip** it.
 | R | Grapple when powered up (level 5) / Restart after game over |
 | L | Leisure mode (levels 1–7) |
 
+### Use a phone as the P1 controller (optional, v6)
+
+For the usual game, open `stickswordgame_v6.html` as before. To play on a bigger screen with a second browser as the controller, use Node.js 22+ on the computer and put the [Controller+ SDK](https://github.com/controller-plus/sdk) beside the game directory. Keep its `LICENSE.md` and notices with it. Run these commands once from the game directory.
+
+```sh
+git clone --depth 1 --branch v0.40.5 https://github.com/controller-plus/sdk.git ../sdk
+test "$(git -C ../sdk rev-parse HEAD)" = 35e3a4132e9a8eced61333e1b179463ba9e55c09 &&
+  npm --prefix ../sdk ci --omit=dev --ignore-scripts --no-audit --no-fund
+```
+
+1. Connect both devices to **trusted Wi-Fi**. Run `node phone/serve.mjs ../sdk 192.168.1.25`, replacing the example with the computer's private Wi-Fi IPv4 address. Omit the address for same-computer testing.
+2. On the computer, open `http://127.0.0.1:49510/`. Choose **Play here** for local controls or **Pair phone**. Only pairing opens the SDK's local HTTP and WebSocket server on port 49511. Keep the QR private. Traffic is unencrypted.
+3. Scan the code on the computer with the phone camera, open the link in a browser and tap **Skip** or enter a nickname and tap **Play**. Tap **Start** on the phone. Hold a direction with one thumb and tap **Jump** twice with the other. Watch the labels change with power-ups, the tree, God Mode and the Soul Duel.
+4. Keyboard and touch still control P1. Use **P1 phone** on the computer to pair during play or disconnect. After a drop, return to the same phone tab within five minutes. The fight continues. Press Ctrl+C in the terminal to stop the launcher.
+
+The launcher builds v6 in memory and uses 2D by default. For the original 3D scenes, append a local path to three.js r128 (`three.min.js`) after the address. Pairing loads the SDK host and surface modules locally. The phone uses the SDK browser controller. The local host handles session details, the optional nickname, inputs and control layouts. No account, app, analytics or hosted relay is required. The SDK license is served at `/sdk/LICENSE.md`.
+
+To run the loopback browser checks with Chrome or Chromium installed, stop the launcher and run `node phone/test.mjs ../sdk`.
+
 ---
 
 ## 🔵 Blue Power Dots
