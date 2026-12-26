@@ -447,7 +447,14 @@
     let lastPlayerKill = null, pendingReplay = null, levelEnding = false, replayedUpTo = 0;   // replayedUpTo: kills up to this frame already had a kill-cam
     let replayBuffer = [], frameEvents = [];    // the last seconds of the fight, for the 3D replay
     let nextEntityId = 1;
-    const pressed = code => !!justPressed[code];
+    // The optional phone pad shares P1. Keep local holds independent and catch taps between steps.
+    let phonePad = null;
+    const inputKeys = () => phonePad ? { ...keys, ...phonePad.held, ...phonePad.taps } : keys;
+    const pressed = code => !!(justPressed[code] || phonePad?.taps[code]);
+    function clearPresses() {
+        justPressed = {};
+        if (phonePad) phonePad.taps = {};
+    }
     function hitStop(frames) { hitStopFrames = Math.max(hitStopFrames, frames); }
     const HASH = new URLSearchParams(location.hash.slice(1));
 
@@ -531,7 +538,7 @@
     }
 
     function castPose() { player.castT = 22; }
-    function level9Powers() {
+    function level9Powers(keys) {
         if (!devil || devil.health <= 0) return;
         if (keys['KeyG'] && powerCd.thunder <= 0) castThunder();
         else if (keys['KeyH'] && powerCd.snakes <= 0) castSnakes();
@@ -958,7 +965,7 @@
     // One frozen-world step: only the hero moves
     function leisureStep() {
         const p = player, L = p.leisure;
-        if (leisureToggle || LEISURE_EXIT.some(pressed)) { leisureToggle = false; endLeisure(); justPressed = {}; return; }
+        if (leisureToggle || LEISURE_EXIT.some(pressed)) { leisureToggle = false; endLeisure(); clearPresses(); return; }
         if (++L.t >= L.list[L.i][1]) { L.i = (L.i + 1) % L.list.length; L.t = 0; }
         const k = L.list[L.i][0], T = L.t;
         if (k === 'strut') {
@@ -985,7 +992,7 @@
         });
         simFrame++;
         recordSnapshot();
-        justPressed = {};
+        clearPresses();
     }
 
     // Pose for the current activity (same pose format as the fighting poses: degrees, y down, facing right)
@@ -2114,6 +2121,7 @@
         if (checkLeisureStart()) return;
         if (currentLevel === 9 && devil && devil.state === 'intro') { player.vx *= 0.8; return; }   // the devil's entrance
         if (HASH.has('bot')) botInput();
+        const keys = inputKeys();
         const onTree = currentLevel === 6 && isOnTree(player);
         if (player.pinnedBy) {
             player.vx = 0;
@@ -2142,7 +2150,7 @@
             if (player.arrowCooldown <= 0) { projectiles.push({type:'arrow',x:player.x+player.width/2,y:player.y,vx:0,vy:0,speed:10,target:lions.length>0?lions[0]:null});player.arrowCooldown=30;SFX.arrow(); }
         } else if (wantSlash) slash(player);
         if (player.isSlashing) return;
-        if (currentLevel === 9) { level9Powers(); return; }
+        if (currentLevel === 9) { level9Powers(keys); return; }
         if (l6Power && keys['KeyG']) {
             if (player.grenadeCooldown <= 0) {
                 const target = findClosestEnemy(player) || lions[0];
@@ -2600,7 +2608,7 @@
         isPlayerBeingEaten=false; deathSequenceTimer=0; bump=null; ants=[]; giantAnts=[];
         godModeVictoryActive = false; godModeVictoryTimer = 0; freezeVictoryAnimation = false;
         bossEffects = []; currentBossAttack = null; playerAction = null; cameraShake = 0;
-        corpses=[]; lionCorpses=[]; fxImpacts=[]; fxTexts=[]; attackTokens.clear(); justPressed={}; touchUIKey="";
+        corpses=[]; lionCorpses=[]; fxImpacts=[]; fxTexts=[]; attackTokens.clear(); clearPresses(); touchUIKey="";
         lastPlayerKill=null; pendingReplay=null; replayedUpTo=simFrame; levelEnding=false; replayBuffer=[]; frameEvents=[]; hitStopFrames=0; slowMo=0; Replay3D.stopLive(); devil=null; gameWon=false; devilShots=[]; pillars=[]; snakes=[]; bolts=[]; rainT=0; lionMoves=0; if (player) player.leisure = null; leisureToggle = false; syncLeisureButton();
         if (levelNum === 1) setupLevel1(); else if (levelNum === 2) setupLevel2(); else if (levelNum === 3) setupLevel3(); else if (levelNum === 4) setupLevel4(); else if (levelNum === 5) setupLevel5(); else if (levelNum === 6) setupLevel6(); else if (levelNum === 7) setupLevel7(); else if (levelNum === 8) setupLevel8(); else if (levelNum === 9) setupLevel9(); 
         if (levelNum !== 8) respawnPlayer(); 
@@ -2704,6 +2712,7 @@
         } else if (bossBattleState === 'attacking') {
             qteTimer--;
             if (currentBossAttack !== 'thunder' && globalTimer % 30 === 0) { createBossAttackEffect(currentBossAttack + '_stream'); if (currentBossAttack === 'rain') SFX.rain(); else if (currentBossAttack === 'fire') SFX.fire(); else if (currentBossAttack === 'snakes') SFX.snake(); }
+            const keys = inputKeys();
             let correctKey = '';
             if (currentBossAttack === 'rain' || currentBossAttack === 'thunder') correctKey = 'KeyQ';
             if (currentBossAttack === 'fire') correctKey = 'KeyW';
@@ -3705,7 +3714,7 @@
         if (currentLevel === 9) updateLevel9();
         if (currentLevel === 4 || currentLevel === 6) updateTouchControls();
         recordSnapshot();
-        justPressed = {};
+        clearPresses();
         if (levelEnding && slowMo === 0) finishLevelEnding();
         // Kill-cam: shortly after each kill (the final kill of a level gets the longer replay instead)
         else if (lastPlayerKill && !levelEnding && !gameOver && lastPlayerKill.frame > replayedUpTo && simFrame - lastPlayerKill.frame >= 24 && !Replay3D.active && Replay3D.available()) {
@@ -3733,8 +3742,8 @@
             if (player && player.leisure) leisureStep(); else gameStep();
             return;
         }
-        justPressed = {};
-        if (gameOver && keys['KeyR']) { gameOver = false; startLevel(1, true); }
+        if (gameOver && (keys['KeyR'] || phonePad?.taps.restart)) { gameOver = false; startLevel(1, true); }
+        clearPresses();
     }
 
     function drawGameOverOverlay() {
@@ -3778,6 +3787,8 @@
         if (!lastTime) lastTime = now;
         const elapsed = Math.min(100, now - lastTime);
         lastTime = now;
+        phonePad?.sync();
+        if (phonePad?.waiting && globalTimer) { requestAnimationFrame(frame); return; }
         if (Replay3D.liveActive) {
             if (!Replay3D.renderLive(elapsed)) render();       // the game is paused while the lion cam shows
         } else if (Replay3D.active) {
